@@ -1,430 +1,322 @@
-import React, { useState } from 'react'
+import { useState } from 'react';
+import { Check, AlertTriangle, Minus, Save, Printer, ChevronDown, ChevronUp } from 'lucide-react';
 
-// Telehandler inspection checklist items based on SSE form
-const DAILY_CHECKLIST = {
-  'Pre-Start Visual': [
-    'Check for leaks (oil, fuel, hydraulic, coolant)',
-    'Check tire condition and pressure',
-    'Check lights and warning devices',
-    'Check mirrors and windows',
-    'Check safety decals visible and legible',
-    'Check fire extinguisher present and charged',
-    'Check seat belt condition',
-    'Check ROPS/FOPS structure integrity',
-    'Check attachment mounting pins secure',
-    'Check hydraulic hoses for damage'
-  ],
-  'Operator Compartment': [
-    'Seat adjustment and condition',
-    'All controls move freely',
-    'Gauges and displays working',
-    'Horn operational',
-    'Backup alarm working',
-    'Emergency stop functional',
-    'Parking brake holds',
-    'Service brake response',
-    'Steering response normal',
-    'HVAC operational'
-  ],
-  'Operational Checks': [
-    'Engine starts properly',
-    'No unusual noises or vibrations',
-    'Boom raises/lowers smoothly',
-    'Boom extends/retracts smoothly',
-    'Tilt function operates properly',
-    'Frame leveling system works',
-    'Travel forward/reverse normal',
-    'All warning lights function at startup',
-    'Transmission shifts smoothly',
-    'Load chart visible in cab'
-  ]
-}
+export default function InspectionForm({ checklist, equipment, onSubmit, onCancel }) {
+  const [expandedSections, setExpandedSections] = useState(
+    checklist.sections.map((_, i) => i === 0) // Only first section expanded by default
+  );
+  const [responses, setResponses] = useState({});
+  const [comments, setComments] = useState({});
+  const [generalComments, setGeneralComments] = useState('');
+  const [operatorName, setOperatorName] = useState('');
+  const [hourMeter, setHourMeter] = useState('');
+  const [shift, setShift] = useState('1st');
 
-const WEEKLY_CHECKLIST = {
-  'Lubrication Points': [
-    'Boom pivot points greased',
-    'Steering cylinder pins greased',
-    'Frame level cylinder pins greased',
-    'Attachment carrier pins greased',
-    'Axle pivot points greased'
-  ],
-  'Fluid Systems': [
-    'Engine oil level',
-    'Hydraulic fluid level',
-    'Coolant level',
-    'Transmission/axle fluid level',
-    'Fuel system - check for water',
-    'Windshield washer fluid'
-  ],
-  'Battery & Electrical': [
-    'Battery terminals clean and tight',
-    'Battery hold-down secure',
-    'Wiring harness condition',
-    'All lights functional',
-    'Fuse box inspection'
-  ],
-  'Tires & Wheels': [
-    'Tire pressure all positions',
-    'Tire tread depth adequate',
-    'Wheel lug nuts torqued',
-    'No cuts, bulges, or damage',
-    'Valve stems and caps present'
-  ],
-  'Boom & Attachment': [
-    'Boom sections - check for damage',
-    'Wear pads condition',
-    'Chain/cable condition (if equipped)',
-    'Attachment quick-coupler condition',
-    'Hydraulic cylinder condition'
-  ],
-  'Safety Systems': [
-    'Load moment indicator calibration',
-    'Outriggers/stabilizers function',
-    'Emergency lowering system',
-    'Overload warning system',
-    'Fire suppression system (if equipped)'
-  ]
-}
+  const toggleSection = (index) => {
+    setExpandedSections(prev => {
+      const newState = [...prev];
+      newState[index] = !newState[index];
+      return newState;
+    });
+  };
 
-const MONTHLY_CHECKLIST = {
-  'Engine System': [
-    'Air filter condition',
-    'Fuel filter condition',
-    'Belt condition and tension',
-    'Exhaust system - leaks/damage',
-    'Engine mounts condition'
-  ],
-  'Hydraulic System': [
-    'Hydraulic filter condition',
-    'Return line filter',
-    'Cylinder rod condition',
-    'Hose routing and protection',
-    'System pressure test'
-  ],
-  'Steering System': [
-    'Steering cylinder condition',
-    'Tie rod ends play',
-    'Steering response test',
-    'Power steering pump',
-    'Steering hoses condition'
-  ],
-  'Brake System': [
-    'Service brake performance',
-    'Parking brake performance',
-    'Brake fluid level',
-    'Brake lines condition',
-    'Wear indicators check'
-  ],
-  'Structural': [
-    'Frame for cracks/damage',
-    'Boom structure integrity',
-    'Weld inspection',
-    'Counterweight secure',
-    'Steps and handrails'
-  ],
-  'Electrical': [
-    'Alternator output',
-    'Starter operation',
-    'Ground connections',
-    'Control module connections',
-    'Sensor calibration'
-  ]
-}
+  const setResponse = (itemId, value) => {
+    setResponses(prev => ({ ...prev, [itemId]: value }));
+  };
 
-function InspectionForm({ equipment, inspectionType, onComplete, onCancel, apiUrl }) {
-  const [inspectorName, setInspectorName] = useState('')
-  const [hourMeter, setHourMeter] = useState('')
-  const [generalComments, setGeneralComments] = useState('')
-  const [overallStatus, setOverallStatus] = useState('safe')
-  const [checklistItems, setChecklistItems] = useState({})
-  const [itemComments, setItemComments] = useState({})
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState(null)
+  const setComment = (itemId, value) => {
+    setComments(prev => ({ ...prev, [itemId]: value }));
+  };
 
-  // Get the appropriate checklist based on inspection type
-  const getChecklist = () => {
-    switch (inspectionType) {
-      case 'weekly': return WEEKLY_CHECKLIST
-      case 'monthly': return MONTHLY_CHECKLIST
-      default: return DAILY_CHECKLIST
-    }
-  }
+  const getProgress = () => {
+    const allItems = checklist.sections.flatMap(s => s.items);
+    const answered = allItems.filter(item => responses[item.id]).length;
+    return Math.round((answered / allItems.length) * 100);
+  };
 
-  const checklist = getChecklist()
+  const getIssueCount = () => {
+    return Object.values(responses).filter(r => r === 'needs_attention').length;
+  };
 
-  const handleItemChange = (category, item, status) => {
-    const key = `${category}|${item}`
-    setChecklistItems(prev => ({ ...prev, [key]: status }))
-  }
-
-  const handleCommentChange = (category, item, comment) => {
-    const key = `${category}|${item}`
-    setItemComments(prev => ({ ...prev, [key]: comment }))
-  }
-
-  const getAllItems = () => {
-    const items = []
-    Object.entries(checklist).forEach(([category, categoryItems]) => {
-      categoryItems.forEach(item => {
-        const key = `${category}|${item}`
-        items.push({
-          category,
-          item_name: item,
-          status: checklistItems[key] || 'ok',
-          comments: itemComments[key] || null
-        })
-      })
-    })
-    return items
-  }
-
-  const countByStatus = (status) => {
-    return Object.values(checklistItems).filter(s => s === status).length
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const handleSubmit = () => {
+    const allItems = checklist.sections.flatMap(s => s.items);
+    const unanswered = allItems.filter(item => !responses[item.id]);
     
-    if (!inspectorName.trim()) {
-      setError('Please enter inspector name')
-      return
+    if (unanswered.length > 0) {
+      const confirm = window.confirm(
+        `${unanswered.length} items are not checked. Submit anyway?`
+      );
+      if (!confirm) return;
     }
 
-    setSubmitting(true)
-    setError(null)
-
-    const inspectionData = {
+    const inspection = {
       equipment_id: equipment.id,
-      inspection_type: inspectionType,
-      inspection_date: new Date().toISOString().split('T')[0],
-      inspector_name: inspectorName,
-      hour_meter_reading: hourMeter ? parseInt(hourMeter) : null,
-      overall_status: overallStatus,
-      general_comments: generalComments || null,
-      items: getAllItems()
-    }
+      inspection_type: checklist.title.toLowerCase().includes('daily') ? 'daily' 
+        : checklist.title.toLowerCase().includes('weekly') ? 'weekly' : 'monthly',
+      inspector_name: operatorName,
+      hour_meter: parseFloat(hourMeter) || null,
+      shift: shift,
+      checklist_data: responses,
+      comments: { ...comments, general: generalComments },
+      status: getIssueCount() > 0 ? 'needs_attention' : 'ok',
+      issues_found: getIssueCount()
+    };
 
-    try {
-      const response = await fetch(`${apiUrl}/api/inspections`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inspectionData)
-      })
+    onSubmit(inspection);
+  };
 
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.detail || 'Failed to submit inspection')
-      }
-
-      onComplete()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const handlePrint = () => {
+    window.print();
+  };
 
   return (
-    <div className="bg-white rounded-lg shadow-lg">
+    <div className="max-w-4xl mx-auto">
       {/* Header */}
-      <div className="bg-blue-800 text-white px-6 py-4 rounded-t-lg">
-        <h2 className="text-xl font-bold capitalize">
-          {inspectionType} Inspection - {equipment.equipment_id}
-        </h2>
-        <p className="text-blue-200">
-          {equipment.make} {equipment.model} | {equipment.equipment_type}
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="p-6">
-        {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-            {error}
-          </div>
-        )}
-
-        {/* Basic Info */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+        <div className="bg-gradient-to-r from-sse-navy to-slate-700 px-6 py-4">
+          <h2 className="font-display text-2xl text-white tracking-wide">{checklist.title}</h2>
+          <p className="text-gray-300 text-sm">{checklist.subtitle}</p>
+        </div>
+        
+        <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Inspector Name *
-            </label>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Equipment</label>
+            <div className="font-semibold text-sse-navy">
+              {equipment.equipment_id} - {equipment.make} {equipment.model}
+            </div>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Operator/Inspector</label>
             <input
               type="text"
-              value={inspectorName}
-              onChange={(e) => setInspectorName(e.target.value)}
-              className="w-full border rounded px-3 py-2"
-              required
+              value={operatorName}
+              onChange={(e) => setOperatorName(e.target.value)}
+              className="form-input"
+              placeholder="Enter name"
             />
           </div>
+          
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Hour Meter Reading
-            </label>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Hour Meter</label>
             <input
               type="number"
               value={hourMeter}
               onChange={(e) => setHourMeter(e.target.value)}
-              className="w-full border rounded px-3 py-2"
+              className="form-input"
+              placeholder="Hours"
             />
           </div>
+          
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Date
-            </label>
-            <input
-              type="text"
-              value={new Date().toLocaleDateString()}
-              disabled
-              className="w-full border rounded px-3 py-2 bg-gray-100"
+            <label className="block text-sm font-medium text-gray-600 mb-1">Shift</label>
+            <select
+              value={shift}
+              onChange={(e) => setShift(e.target.value)}
+              className="form-input"
+            >
+              <option value="1st">1st Shift</option>
+              <option value="2nd">2nd Shift</option>
+              <option value="3rd">3rd Shift</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="px-6 pb-4">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm text-gray-600">Progress</span>
+            <span className="text-sm font-semibold text-sse-navy">{getProgress()}% Complete</span>
+          </div>
+          <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-gradient-to-r from-sse-orange to-orange-400 transition-all duration-500"
+              style={{ width: `${getProgress()}%` }}
             />
           </div>
-        </div>
-
-        {/* Status Summary */}
-        <div className="flex gap-4 mb-6 text-sm">
-          <span className="px-3 py-1 bg-green-100 text-green-800 rounded">
-            OK: {countByStatus('ok') || Object.keys(checklist).reduce((acc, cat) => acc + checklist[cat].length, 0)}
-          </span>
-          <span className="px-3 py-1 bg-yellow-100 text-yellow-800 rounded">
-            Needs Attention: {countByStatus('needs_attention')}
-          </span>
-          <span className="px-3 py-1 bg-gray-100 text-gray-800 rounded">
-            N/A: {countByStatus('na')}
-          </span>
-        </div>
-
-        {/* Checklist Sections */}
-        {Object.entries(checklist).map(([category, items]) => (
-          <div key={category} className="mb-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-3 border-b pb-2">
-              {category}
-            </h3>
-            <div className="space-y-2">
-              {items.map((item) => {
-                const key = `${category}|${item}`
-                const status = checklistItems[key] || 'ok'
-                const showComment = status === 'needs_attention'
-                
-                return (
-                  <div key={item} className="border rounded p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-gray-700 flex-1">{item}</span>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleItemChange(category, item, 'ok')}
-                          className={`px-3 py-1 rounded text-sm ${
-                            status === 'ok'
-                              ? 'bg-green-500 text-white'
-                              : 'bg-gray-200 hover:bg-green-100'
-                          }`}
-                        >
-                          OK
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleItemChange(category, item, 'needs_attention')}
-                          className={`px-3 py-1 rounded text-sm ${
-                            status === 'needs_attention'
-                              ? 'bg-yellow-500 text-white'
-                              : 'bg-gray-200 hover:bg-yellow-100'
-                          }`}
-                        >
-                          Needs Attention
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleItemChange(category, item, 'na')}
-                          className={`px-3 py-1 rounded text-sm ${
-                            status === 'na'
-                              ? 'bg-gray-500 text-white'
-                              : 'bg-gray-200 hover:bg-gray-300'
-                          }`}
-                        >
-                          N/A
-                        </button>
-                      </div>
-                    </div>
-                    {showComment && (
-                      <input
-                        type="text"
-                        placeholder="Describe the issue..."
-                        value={itemComments[key] || ''}
-                        onChange={(e) => handleCommentChange(category, item, e.target.value)}
-                        className="w-full mt-2 border rounded px-3 py-2 text-sm"
-                      />
-                    )}
-                  </div>
-                )
-              })}
+          {getIssueCount() > 0 && (
+            <div className="mt-2 flex items-center gap-2 text-yellow-600">
+              <AlertTriangle className="w-4 h-4" />
+              <span className="text-sm font-medium">{getIssueCount()} item(s) need attention</span>
             </div>
-          </div>
-        ))}
-
-        {/* Overall Status */}
-        <div className="mb-6">
-          <h3 className="text-lg font-bold text-gray-800 mb-3">Overall Equipment Status</h3>
-          <div className="flex gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="overallStatus"
-                value="safe"
-                checked={overallStatus === 'safe'}
-                onChange={(e) => setOverallStatus(e.target.value)}
-                className="w-5 h-5"
-              />
-              <span className="text-green-700 font-medium">SAFE TO OPERATE</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="overallStatus"
-                value="out_of_service"
-                checked={overallStatus === 'out_of_service'}
-                onChange={(e) => setOverallStatus(e.target.value)}
-                className="w-5 h-5"
-              />
-              <span className="text-red-700 font-medium">OUT OF SERVICE</span>
-            </label>
-          </div>
+          )}
         </div>
+      </div>
 
-        {/* General Comments */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            General Comments
-          </label>
+      {/* Inspection Sections */}
+      {checklist.sections.map((section, sectionIndex) => (
+        <div key={section.name} className="bg-white rounded-xl shadow-lg overflow-hidden mb-4 animate-slide-in" style={{ animationDelay: `${sectionIndex * 50}ms` }}>
+          <button
+            onClick={() => toggleSection(sectionIndex)}
+            className="w-full section-header flex items-center justify-between"
+          >
+            <span>{section.name}</span>
+            <div className="flex items-center gap-3">
+              <span className="text-sm opacity-75">
+                {section.items.filter(item => responses[item.id]).length}/{section.items.length}
+              </span>
+              {expandedSections[sectionIndex] ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {expandedSections[sectionIndex] && (
+            <div className="p-4">
+              <table className="w-full">
+                <thead>
+                  <tr className="text-left text-sm text-gray-500 border-b">
+                    <th className="pb-2 font-medium">Inspection Item</th>
+                    <th className="pb-2 font-medium text-center w-16">OK</th>
+                    <th className="pb-2 font-medium text-center w-16">NEEDS ATTN</th>
+                    <th className="pb-2 font-medium text-center w-16">N/A</th>
+                    <th className="pb-2 font-medium w-48 hidden md:table-cell">Comments</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.items.map((item, itemIndex) => (
+                    <tr 
+                      key={item.id} 
+                      className={`border-b last:border-0 ${
+                        responses[item.id] === 'needs_attention' ? 'bg-yellow-50' : ''
+                      }`}
+                    >
+                      <td className="py-3 pr-4">
+                        <span className={responses[item.id] === 'needs_attention' ? 'text-yellow-700 font-medium' : ''}>
+                          {item.label}
+                        </span>
+                      </td>
+                      <td className="py-3 text-center">
+                        <button
+                          onClick={() => setResponse(item.id, 'ok')}
+                          className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center transition-all ${
+                            responses[item.id] === 'ok'
+                              ? 'bg-green-500 border-green-500 text-white'
+                              : 'border-gray-300 hover:border-green-400'
+                          }`}
+                        >
+                          {responses[item.id] === 'ok' && <Check className="w-5 h-5" />}
+                        </button>
+                      </td>
+                      <td className="py-3 text-center">
+                        <button
+                          onClick={() => setResponse(item.id, 'needs_attention')}
+                          className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center transition-all ${
+                            responses[item.id] === 'needs_attention'
+                              ? 'bg-yellow-500 border-yellow-500 text-white'
+                              : 'border-gray-300 hover:border-yellow-400'
+                          }`}
+                        >
+                          {responses[item.id] === 'needs_attention' && <AlertTriangle className="w-5 h-5" />}
+                        </button>
+                      </td>
+                      <td className="py-3 text-center">
+                        <button
+                          onClick={() => setResponse(item.id, 'na')}
+                          className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center transition-all ${
+                            responses[item.id] === 'na'
+                              ? 'bg-gray-400 border-gray-400 text-white'
+                              : 'border-gray-300 hover:border-gray-400'
+                          }`}
+                        >
+                          {responses[item.id] === 'na' && <Minus className="w-5 h-5" />}
+                        </button>
+                      </td>
+                      <td className="py-3 hidden md:table-cell">
+                        <input
+                          type="text"
+                          value={comments[item.id] || ''}
+                          onChange={(e) => setComment(item.id, e.target.value)}
+                          className="w-full px-2 py-1 text-sm border border-gray-200 rounded focus:ring-1 focus:ring-sse-orange focus:border-sse-orange"
+                          placeholder="Add note..."
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+
+      {/* General Comments */}
+      <div className="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+        <div className="section-header">GENERAL COMMENTS / ISSUES FOUND</div>
+        <div className="p-4">
           <textarea
             value={generalComments}
             onChange={(e) => setGeneralComments(e.target.value)}
-            rows={3}
-            className="w-full border rounded px-3 py-2"
-            placeholder="Any additional notes about this inspection..."
+            rows={4}
+            className="form-input resize-none"
+            placeholder="Enter any additional comments, issues found, or work orders created..."
           />
         </div>
+      </div>
 
-        {/* Submit Buttons */}
-        <div className="flex gap-4">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex-1 bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 disabled:bg-gray-400"
-          >
-            {submitting ? 'Submitting...' : 'Submit Inspection'}
+      {/* Status Selection */}
+      <div className="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+        <div className="section-header">EQUIPMENT STATUS</div>
+        <div className="p-6 flex flex-wrap gap-4">
+          <label className={`flex-1 min-w-[200px] p-4 rounded-xl border-2 cursor-pointer transition-all ${
+            getIssueCount() === 0 ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'
+          }`}>
+            <div className="flex items-center gap-3">
+              <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                getIssueCount() === 0 ? 'border-green-500 bg-green-500' : 'border-gray-300'
+              }`}>
+                {getIssueCount() === 0 && <Check className="w-4 h-4 text-white" />}
+              </div>
+              <div>
+                <div className="font-semibold text-green-700">SAFE TO OPERATE</div>
+                <div className="text-sm text-gray-500">All checks passed</div>
+              </div>
+            </div>
+          </label>
+
+          <label className={`flex-1 min-w-[200px] p-4 rounded-xl border-2 cursor-pointer transition-all ${
+            getIssueCount() > 0 ? 'border-red-500 bg-red-50' : 'border-gray-200 hover:border-red-300'
+          }`}>
+            <div className="flex items-center gap-3">
+              <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                getIssueCount() > 0 ? 'border-red-500 bg-red-500' : 'border-gray-300'
+              }`}>
+                {getIssueCount() > 0 && <AlertTriangle className="w-4 h-4 text-white" />}
+              </div>
+              <div>
+                <div className="font-semibold text-red-700">OUT OF SERVICE</div>
+                <div className="text-sm text-gray-500">{getIssueCount()} issue(s) require attention</div>
+              </div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex flex-wrap gap-4 justify-between items-center no-print">
+        <button onClick={onCancel} className="btn-secondary">
+          Cancel
+        </button>
+        
+        <div className="flex gap-3">
+          <button onClick={handlePrint} className="btn-secondary flex items-center gap-2">
+            <Printer className="w-4 h-4" />
+            Print
           </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50"
-          >
-            Cancel
+          <button onClick={handleSubmit} className="btn-primary flex items-center gap-2">
+            <Save className="w-4 h-4" />
+            Submit Inspection
           </button>
         </div>
-      </form>
-    </div>
-  )
-}
+      </div>
 
-export default InspectionForm
+      {/* Safety Warning */}
+      <div className="mt-6 p-4 bg-yellow-50 border-2 border-yellow-300 rounded-xl">
+        <div className="flex items-center gap-3">
+          <AlertTriangle className="w-6 h-6 text-yellow-600 flex-shrink-0" />
+          <p className="text-yellow-800 font-semibold">
+            ⚠ DO NOT OPERATE EQUIPMENT WITH SAFETY DEFECTS — REPORT IMMEDIATELY
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

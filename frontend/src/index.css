@@ -3,5 +3,104 @@
 @tailwind utilities;
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  font-family: 'Source Sans 3', sans-serif;
+  background: linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 100%);
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: 'Oswald', sans-serif;
+}
+
+/* Custom checkbox styling */
+.inspection-checkbox {
+  @apply w-6 h-6 rounded border-2 border-gray-300 cursor-pointer transition-all duration-200;
+}
+
+.inspection-checkbox:checked {
+  @apply bg-green-500 border-green-500;
+}
+
+.inspection-checkbox.needs-attention:checked {
+  @apply bg-yellow-500 border-yellow-500;
+}
+
+.inspection-checkbox.na:checked {
+  @apply bg-gray-400 border-gray-400;
+}
+
+/* Status badges */
+.status-badge {
+  @apply px-3 py-1 rounded-full text-sm font-semibold;
+}
+
+.status-ok {
+  @apply bg-green-100 text-green-800;
+}
+
+.status-attention {
+  @apply bg-yellow-100 text-yellow-800;
+}
+
+.status-out {
+  @apply bg-red-100 text-red-800;
+}
+
+/* Card animations */
+.card-hover {
+  @apply transition-all duration-300;
+}
+
+.card-hover:hover {
+  @apply transform -translate-y-1 shadow-xl;
+}
+
+/* Section headers */
+.section-header {
+  @apply bg-gradient-to-r from-sse-navy to-sse-steel text-white px-4 py-2 rounded-t-lg font-display uppercase tracking-wide;
+}
+
+/* Form inputs */
+.form-input {
+  @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sse-orange focus:border-transparent transition-all duration-200;
+}
+
+/* Buttons */
+.btn-primary {
+  @apply bg-sse-orange hover:bg-orange-600 text-white font-semibold py-2 px-6 rounded-lg transition-all duration-200 transform hover:scale-105 active:scale-95;
+}
+
+.btn-secondary {
+  @apply bg-sse-navy hover:bg-blue-900 text-white font-semibold py-2 px-6 rounded-lg transition-all duration-200;
+}
+
+/* Animations */
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-in {
+  animation: slideIn 0.3s ease-out forwards;
+}
+
+/* Print styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  body {
+    background: white;
+  }
+  
+  .print-break {
+    page-break-before: always;
+  }
 }
